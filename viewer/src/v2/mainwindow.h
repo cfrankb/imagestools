@@ -25,6 +25,7 @@ public:
 private slots:
     void openFolder();
     void openZip();
+    void goBack();
     void onListItemActivated(QListWidgetItem *item);
     void showImageFromZip(const QString &entryName);
 
@@ -52,6 +53,8 @@ private:
     ArchWrap  *m_zipHandler = nullptr;
     QString m_currentFolder;
     QString m_currentZip;
+    QAction *m_actBack = nullptr;
+    QStringList m_history;
     QStringList m_imageFiles;
     QString m_saveFolder;
 

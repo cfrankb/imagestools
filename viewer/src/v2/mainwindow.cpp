@@ -13,6 +13,14 @@
 
 static const QStringList IMAGE_EXTS = {"png", "jpg", "jpeg", "bmp", "gif", "webp", "zip", "svg", "7z", "rar"};
 
+static qint64 zipEntrySize(ArchWrap *zip, const QString &entry)
+{
+    for (const ImgInfo &e : zip->listImageEntries())
+        if (e.filename == entry)
+            return e.fileSize;
+    return -1;
+}
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
@@ -42,13 +50,22 @@ MainWindow::MainWindow(QWidget *parent)
     // actions
     QAction *actOpenFolder = new QAction("Open Folder", this);
     QAction *actOpenZip = new QAction("Open ZIP", this);
+    m_actBack = new QAction("← Back", this);
+    m_actBack->setEnabled(false);
     menuBar()->addAction(actOpenFolder);
     menuBar()->addAction(actOpenZip);
+    menuBar()->addAction(m_actBack);
 
     connect(actOpenFolder, &QAction::triggered, this, &MainWindow::openFolder);
     connect(actOpenZip, &QAction::triggered, this, &MainWindow::openZip);
+    connect(m_actBack, &QAction::triggered, this, &MainWindow::goBack);
     connect(m_listWidget, &QListWidget::itemActivated, this, &MainWindow::onListItemActivated);
-    connect(m_listWidget, &QListWidget::itemClicked, this, &MainWindow::onListItemActivated);
+    connect(m_listWidget, &QListWidget::itemClicked, this, [this](QListWidgetItem *item){
+        // single click on a folder should not navigate; wait for activation
+        if (item && item->data(Qt::UserRole + 1).toBool())
+            return;
+        onListItemActivated(item);
+    });
  //   connect(m_listWidget, &QListWidget::currentRowChanged, this, &MainWindow::onImageSelected);
 
     // Inside MainWindow constructor:
@@ -165,6 +182,8 @@ void MainWindow::clearState()
     m_zipHandler->clear();
     m_currentFolder.clear();
     m_currentZip.clear();
+    m_history.clear();
+    m_actBack->setEnabled(false);
     m_listWidget->clear();
     m_thumbGrid->clear();
     m_imageViewer->clear();
@@ -177,11 +196,23 @@ void MainWindow::openFolder()
     if (dir.isEmpty())
         return;
     clearState();
+    m_history.clear();
+    m_actBack->setEnabled(false);
     m_currentFolder = dir;
     listFilesFromFolder(dir);
     m_rightStack->setCurrentWidget(m_imageViewer);
 
     m_mode = Mode::FolderMode;
+}
+
+void MainWindow::goBack()
+{
+    if (m_history.isEmpty())
+        return;
+    m_currentFolder = m_history.takeLast();
+    m_actBack->setEnabled(!m_history.isEmpty());
+    m_listWidget->clear();
+    listFilesFromFolder(m_currentFolder);
 }
 
 void MainWindow::openZip()
@@ -206,6 +237,27 @@ void MainWindow::listFilesFromFolder(const QString &folderPath)
     QList<QListWidgetItem*> list;
 
     QDir d(folderPath);
+
+    // ".." entry to go to the parent folder
+    QDir up = d;
+    if (up.cdUp() && up.absolutePath() != d.absolutePath())
+    {
+        QListWidgetItem *it = new QListWidgetItem("../");
+        it->setData(Qt::UserRole, up.absolutePath());
+        it->setData(Qt::UserRole + 1, true); // folder flag
+        m_listWidget->addItem(it);
+    }
+
+    // subfolders first — double-click to enter
+    QFileInfoList dirs = d.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    for (const QFileInfo &fi : dirs)
+    {
+        QListWidgetItem *it = new QListWidgetItem(fi.fileName() + "/");
+        it->setData(Qt::UserRole, fi.absoluteFilePath());
+        it->setData(Qt::UserRole + 1, true); // folder flag
+        m_listWidget->addItem(it);
+    }
+
     QFileInfoList entries = d.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
     for (const QFileInfo &fi : entries)
     {
@@ -286,7 +338,7 @@ void MainWindow::onListItemActivated(QListWidgetItem *item)
         QImage img = m_zipHandler->loadImage(entry);
         if (!img.isNull())
         {
-            m_imageViewer->setImage(img, entry, true);
+            m_imageViewer->setImage(img, entry, true, zipEntrySize(m_zipHandler, entry));
             m_rightStack->setCurrentWidget(m_imageViewer);
         }
         else
@@ -298,6 +350,18 @@ void MainWindow::onListItemActivated(QListWidgetItem *item)
     {
         QStringList ARCH_EXT = {"zip", "7z", "rar"};
         QString path = item->data(Qt::UserRole).toString();
+
+        if (item->data(Qt::UserRole + 1).toBool())
+        {
+            // entering a subfolder
+            m_history.append(m_currentFolder);
+            m_actBack->setEnabled(true);
+            m_currentFolder = path;
+            m_listWidget->clear();
+            listFilesFromFolder(path);
+            return;
+        }
+
         // add grid logic here
         QFileInfo fi(path);
         if (ARCH_EXT.contains(fi.suffix().toLower())) {
@@ -308,7 +372,7 @@ void MainWindow::onListItemActivated(QListWidgetItem *item)
         QImage img(path);
         if (!img.isNull())
         {
-            m_imageViewer->setImage(img, path, false);
+            m_imageViewer->setImage(img, path, false, fi.size());
             m_rightStack->setCurrentWidget(m_imageViewer);
         }
         else
@@ -372,7 +436,7 @@ void MainWindow::showImageFromZip(const QString &entryName)
     QImage img = m_zipHandler->loadImage(entryName);
     if (!img.isNull())
     {
-        m_imageViewer->setImage(img, entryName, true);
+        m_imageViewer->setImage(img, entryName, true, zipEntrySize(m_zipHandler, entryName));
         m_rightStack->setCurrentWidget(m_imageViewer);
         // select corresponding item in list if present
         for (int i = 0; i < m_listWidget->count(); ++i)
