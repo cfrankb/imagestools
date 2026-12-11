@@ -51,6 +51,52 @@ static QStringList validSizes(const QStringList &in)
     return out;
 }
 
+// Reusable x/y/w/h dialog: coords >= 0 and multiples of 8, w/h > 0. false = cancelled/invalid.
+static bool askRect(QWidget *parent, QRect &rect)
+{
+    for (;;) {
+        QDialog dlg(parent);
+        dlg.setWindowTitle("Resize");
+        QLineEdit *xEdit = new QLineEdit(QString::number(rect.x()));
+        QLineEdit *yEdit = new QLineEdit(QString::number(rect.y()));
+        QLineEdit *wEdit = new QLineEdit(QString::number(rect.width()));
+        QLineEdit *hEdit = new QLineEdit(QString::number(rect.height()));
+        for (QLineEdit *e : {xEdit, yEdit, wEdit, hEdit})
+            e->setValidator(new QIntValidator(0, 1000000, &dlg));
+        QFormLayout *form = new QFormLayout;
+        form->addRow("X:", xEdit);
+        form->addRow("Y:", yEdit);
+        form->addRow("Width:", wEdit);
+        form->addRow("Height:", hEdit);
+        QVBoxLayout *v = new QVBoxLayout(&dlg);
+        v->addLayout(form);
+        QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        v->addWidget(bb);
+        QObject::connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        QObject::connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+        if (dlg.exec() != QDialog::Accepted) return false;
+
+        const QRect r(xEdit->text().toInt(), yEdit->text().toInt(),
+                      wEdit->text().toInt(), hEdit->text().toInt());
+        if (r.x() % 8 || r.y() % 8 || r.width() % 8 || r.height() % 8 || r.width() <= 0 || r.height() <= 0) {
+            QMessageBox::warning(parent, "Invalid Size",
+                "Coordinates must be multiples of 8 (>= 0).\nWidth and height must be positive multiples of 8.");
+            continue;   // let the user fix the fields
+        }
+        rect = r;
+        return true;
+    }
+}
+
+static QColor bgColorNamed(const QString &name)
+{
+    if (name == "White") return QColor(255, 255, 255);
+    if (name == "Light Gray") return QColor(200, 200, 200);
+    if (name == "Dark Cyan") return QColor(0, 139, 139);
+    return QColor(40, 40, 40);   // Dark Gray, and fallback
+}
+
 Editor::Editor(QWidget *p):QMainWindow(p){
     lastOpenedFolder = QSettings().value("lastFolder", QDir::homePath()).toString();
 
@@ -67,7 +113,12 @@ Editor::Editor(QWidget *p):QMainWindow(p){
     QPushButton *zoomInBtn=new QPushButton("Zoom +");
     QPushButton *zoomOutBtn=new QPushButton("Zoom -");
     QLabel *typeLbl=new QLabel("Type:");
-    typeCombo=new QComboBox; typeCombo->addItems({"Main","Attack","Special1","Special2"});
+    typeCombo=new QComboBox;
+    for (int t = MainBox; t <= Special2Box; ++t) {
+        QPixmap swatch(16, 16);
+        swatch.fill(typeColor((HitboxType)t));
+        typeCombo->addItem(QIcon(swatch), typeName((HitboxType)t));
+    }
 
     tools->addWidget(zoomInBtn); tools->addWidget(zoomOutBtn);
     tools->addSpacing(20);
@@ -77,8 +128,8 @@ Editor::Editor(QWidget *p):QMainWindow(p){
     // File menu (replaces the old Open/Save/Load/Import buttons)
     QMenu *fileMenu = menuBar()->addMenu("File");
     fileMenu->addAction("Open Image", QKeySequence::Open, this, &Editor::onOpen);
-    fileMenu->addAction("Save", QKeySequence::Save, this, &Editor::onSave);
     fileMenu->addAction("Load", this, &Editor::onLoad);
+    fileMenu->addAction("Save", QKeySequence::Save, this, &Editor::onSave);
     fileMenu->addAction("Import", this, &Editor::onImport);
     fileMenu->addSeparator();
     fileMenu->addAction("Exit", QKeySequence::Quit, this, [this]{ if (confirmDiscard()) close(); });
@@ -175,7 +226,11 @@ Editor::Editor(QWidget *p):QMainWindow(p){
 
     // Background color selector
     QComboBox *bgColorCombo = new QComboBox();
-    bgColorCombo->addItems({"White", "Dark Gray", "Light Gray",  "Dark Cyan"});
+    for (const QString &name : {QString("White"), QString("Dark Gray"), QString("Light Gray"), QString("Dark Cyan")}) {
+        QPixmap swatch(16, 16);
+        swatch.fill(bgColorNamed(name));
+        bgColorCombo->addItem(QIcon(swatch), name);
+    }
     tools->addWidget(new QLabel("Background:"));
     tools->addWidget(bgColorCombo);
 
@@ -188,14 +243,7 @@ Editor::Editor(QWidget *p):QMainWindow(p){
 
     connect(bgColorCombo, &QComboBox::currentTextChanged, this, [this](const QString &text) {
         if (!scene) return;
-
-        QColor c = QColor(40, 40, 40); // default dark gray
-        if (text == "Dark Gray") c = QColor(40, 40, 40);
-        else if (text == "Light Gray") c = QColor(200, 200, 200);
-        else if (text == "White") c = QColor(255, 255, 255);
-        else if (text == "Dark Cyan") c = QColor(0,139,139);
-
-        scene->setBackgroundColor(c);
+        scene->setBackgroundColor(bgColorNamed(text));
     });
 
     // View menu
@@ -209,7 +257,9 @@ Editor::Editor(QWidget *p):QMainWindow(p){
     QMenu *bgMenu = viewMenu->addMenu("Background Color");
     QActionGroup *bgGroup = new QActionGroup(this);
     for (const QString &name : {QString("White"), QString("Dark Gray"), QString("Light Gray"), QString("Dark Cyan")}) {
-        QAction *a = bgMenu->addAction(name);
+        QPixmap swatch(16, 16);
+        swatch.fill(bgColorNamed(name));
+        QAction *a = bgMenu->addAction(QIcon(swatch), name);
         a->setCheckable(true);
         bgGroup->addAction(a);
         connect(a, &QAction::triggered, this, [bgColorCombo, name]{ bgColorCombo->setCurrentText(name); });
@@ -338,8 +388,16 @@ void Editor::keyPressEvent(QKeyEvent *e) {
 bool Editor::confirmDiscard()
 {
     if (!dirty) return true;
-    return QMessageBox::question(this, "Unsaved Changes",
-        "There are unsaved changes. Continue and discard them?") == QMessageBox::Yes;
+    const auto ret = QMessageBox::warning(this, "Unsaved Changes",
+        "There are unsaved changes. What do you want to do?",
+        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
+        QMessageBox::Save);
+    if (ret == QMessageBox::Cancel) return false;
+    if (ret == QMessageBox::Save) {
+        onSave();
+        return !dirty;   // cancelled the file dialog -> stay put
+    }
+    return true;
 }
 
 void Editor::onOpen(){
@@ -755,6 +813,7 @@ void Editor::onSceneContextMenu(const QPoint &pos)
     QMenu menu(this);
 
     QAction *deleteAction = menu.addAction("Delete Hitbox");
+    QAction *resizeAction = menu.addAction("Resize");
     QAction *promoteAction = menu.addAction("Promote to Reference Box");
     QMenu *typeMenu = menu.addMenu("Change Type");
     if (auto hb = dynamic_cast<HitboxItem*>(item)) {
@@ -780,6 +839,18 @@ void Editor::onSceneContextMenu(const QPoint &pos)
         delete item;
         updateHitboxesFromScene();
         updateHitboxList();
+    } else if (selected == resizeAction) {
+        if (auto hb = dynamic_cast<HitboxItem*>(item)) {
+            QRect r = hb->rect().translated(hb->pos()).toRect();
+            if (askRect(this, r)) {
+                pushUndoState();
+                hb->setPos(0, 0);
+                hb->setRect(r);
+                updateHitboxesFromScene();
+                updateHitboxList();
+                pushRedoClear();
+            }
+        }
     } else if (selected == promoteAction) {
         if (auto hb = dynamic_cast<HitboxItem*>(item)) promoteToReferenceBox(hb);
     }
@@ -866,6 +937,7 @@ void Editor::onListContextMenu(const QPoint &pos)
 
     QMenu menu(this);
     QAction *deleteAction = menu.addAction("Delete");
+    QAction *listResizeAction = menu.addAction("Resize");
     QMenu *typeMenu = menu.addMenu("Change Type");
     for (int t = MainBox; t <= Special2Box; ++t) {
         QPixmap swatch(16, 16);
@@ -887,6 +959,14 @@ void Editor::onListContextMenu(const QPoint &pos)
         hitboxes.removeAt(r);
         reloadScene();
         pushRedoClear();
+    } else if (sel == listResizeAction) {
+        QRect rect = hitboxes[r].rect;
+        if (askRect(this, rect)) {
+            pushUndoState();
+            hitboxes[r].rect = rect;
+            reloadScene();
+            pushRedoClear();
+        }
     }
 }
 
@@ -894,9 +974,18 @@ void Editor::showRefBoxMenu(int idx, const QPoint &globalPos)
 {
     QMenu menu(this);
     QAction *editRefAction = menu.addAction("Edit Reference Box");
+    QAction *resizeRefAction = menu.addAction("Resize");
     QAction *deleteRefAction = menu.addAction("Delete Reference Box");
     QAction *sel = menu.exec(globalPos);
-    if (sel == editRefAction) {
+    if (sel == resizeRefAction) {
+        QRect r = refBoxes[idx].rect;
+        if (askRect(this, r)) {
+            refBoxes[idx].rect = r;
+            scene->setReferenceBoxes(refBoxes);
+            updateRefList();
+            dirty = true;
+        }
+    } else if (sel == editRefAction) {
         RefBox rb = refBoxes[idx];
         if (askRefBox(rb)) {
             refBoxes[idx] = rb;
