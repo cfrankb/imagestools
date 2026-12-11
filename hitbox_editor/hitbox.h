@@ -28,6 +28,7 @@ public:
     void setMajorGrid(int sizeH, int sizeV) { if (sizeH > 0 && sizeV > 0) { majorGridH = sizeH; majorGridV = sizeV; } update(); }
     void setBackgroundColor(const QColor &color) { backgroundColor = color; update(); }
     void setReferenceBoxes(const QList<RefBox> &boxes) { refBoxes = boxes; update(); }
+    void setShowRefBoxes(bool on) { showRefBoxes = on; update(); }
     int majorW() const { return majorGridH; }
     int majorH() const { return majorGridV; }
 
@@ -39,6 +40,7 @@ private:
     int majorGridV = 64;
     QColor backgroundColor = QColor(255, 255, 255);
     QList<RefBox> refBoxes;
+    bool showRefBoxes = true;
 };
 
 class HitboxItem : public QObject, public QGraphicsRectItem {

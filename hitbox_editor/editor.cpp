@@ -23,6 +23,9 @@
 #include <QWheelEvent>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDockWidget>
+#include <QMenuBar>
+#include <QActionGroup>
 #include <QIntValidator>
 #include <QPushButton>
 #include <QStatusBar>
@@ -61,29 +64,31 @@ Editor::Editor(QWidget *p):QMainWindow(p){
     QVBoxLayout *layout=new QVBoxLayout(central);
     QHBoxLayout *tools=new QHBoxLayout;
 
-    QPushButton *openBtn=new QPushButton("Open Image");
-    QPushButton *saveBtn=new QPushButton("Save");
-    QPushButton *loadBtn=new QPushButton("Load");
     QPushButton *zoomInBtn=new QPushButton("Zoom +");
     QPushButton *zoomOutBtn=new QPushButton("Zoom -");
     QLabel *typeLbl=new QLabel("Type:");
     typeCombo=new QComboBox; typeCombo->addItems({"Main","Attack","Special1","Special2"});
 
-    tools->addWidget(openBtn); tools->addWidget(saveBtn); tools->addWidget(loadBtn);
-    tools->addSpacing(20);
     tools->addWidget(zoomInBtn); tools->addWidget(zoomOutBtn);
     tools->addSpacing(20);
     tools->addWidget(typeLbl); tools->addWidget(typeCombo);
     tools->addStretch();
 
+    // File menu (replaces the old Open/Save/Load/Import buttons)
+    QMenu *fileMenu = menuBar()->addMenu("File");
+    fileMenu->addAction("Open Image", QKeySequence::Open, this, &Editor::onOpen);
+    fileMenu->addAction("Save", QKeySequence::Save, this, &Editor::onSave);
+    fileMenu->addAction("Load", this, &Editor::onLoad);
+    fileMenu->addAction("Import", this, &Editor::onImport);
+    fileMenu->addSeparator();
+    fileMenu->addAction("Exit", QKeySequence::Quit, this, [this]{ if (confirmDiscard()) close(); });
+
     hbList=new QListWidget;
     hbList->setMinimumHeight(100);
-    QLabel *hbLabel = new QLabel("Hitboxes:");
+    hbList->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(hbList, &QWidget::customContextMenuRequested, this, &Editor::onListContextMenu);
+    connect(hbList,&QListWidget::currentRowChanged,this,&Editor::onHitboxSelected);
     QPushButton *deleteAllBtn = new QPushButton("Delete All");
-    QHBoxLayout *hbRow = new QHBoxLayout;
-    hbRow->addWidget(hbLabel);
-    hbRow->addWidget(deleteAllBtn);
-    hbRow->addStretch();
     connect(deleteAllBtn, &QPushButton::clicked, this, [this]{
         if (hitboxes.isEmpty()) return;
         pushUndoState();
@@ -94,10 +99,32 @@ Editor::Editor(QWidget *p):QMainWindow(p){
         pushRedoClear();
     });
 
+    QWidget *hbPane = new QWidget;
+    QVBoxLayout *hbPaneLayout = new QVBoxLayout(hbPane);
+    hbPaneLayout->setContentsMargins(0, 0, 0, 0);
+    hbPaneLayout->addWidget(hbList);
+    hbPaneLayout->addWidget(deleteAllBtn);
+    QDockWidget *hitDock = new QDockWidget("Hitbox List", this);
+    hitDock->setWidget(hbPane);
+    addDockWidget(Qt::BottomDockWidgetArea, hitDock);
+
+    refList = new QListWidget;
+    refList->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(refList, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos){
+        QListWidgetItem *row = refList->itemAt(pos);
+        if (!row) return;
+        const int i = refList->row(row);
+        if (i >= 0 && i < refBoxes.size())
+            showRefBoxMenu(i, refList->viewport()->mapToGlobal(pos));
+    });
+    QDockWidget *refDock = new QDockWidget("References", this);
+    refDock->setWidget(refList);
+    // both docks along the bottom, side by side
+    addDockWidget(Qt::BottomDockWidgetArea, hitDock);
+    splitDockWidget(hitDock, refDock, Qt::Horizontal);
+
     layout->addLayout(tools);
     layout->addWidget(view,1);
-    layout->addLayout(hbRow);
-    layout->addWidget(hbList);
 
     setCentralWidget(central);
 
@@ -105,12 +132,8 @@ Editor::Editor(QWidget *p):QMainWindow(p){
     setStatusBar(status);
     status->showMessage("Ready");
 
-    connect(openBtn,&QPushButton::clicked,this,&Editor::onOpen);
-    connect(saveBtn,&QPushButton::clicked,this,&Editor::onSave);
-    connect(loadBtn,&QPushButton::clicked,this,&Editor::onLoad);
     connect(zoomInBtn,&QPushButton::clicked,this,[this]{view->scale(1.25,1.25); updateStatus();});
     connect(zoomOutBtn,&QPushButton::clicked,this,[this]{view->scale(0.8,0.8); updateStatus();});
-    connect(hbList,&QListWidget::currentRowChanged,this,&Editor::onHitboxSelected);
 
     view->viewport()->installEventFilter(this);
     view->setFocusPolicy(Qt::StrongFocus);
@@ -119,18 +142,12 @@ Editor::Editor(QWidget *p):QMainWindow(p){
     connect(view, &QWidget::customContextMenuRequested,
             this, &Editor::onSceneContextMenu);
 
-    // show/hide hitbox list
+    // show/hide hitbox list dock; toolbar checkbox and dock stay in sync
     QCheckBox *showListCheck = new QCheckBox("Show Hitbox List");
     showListCheck->setChecked(true); // visible by default
     tools->addWidget(showListCheck);
-    connect(showListCheck, &QCheckBox::toggled, hbList, &QListWidget::setVisible);
-    connect(showListCheck, &QCheckBox::toggled, hbLabel, &QListWidget::setVisible);
-
-
-    QPushButton *importButton = new QPushButton("Import");
-    tools->addWidget(importButton);
-
-    connect(importButton, &QPushButton::clicked, this, &Editor::onImport);
+    connect(showListCheck, &QCheckBox::toggled, hitDock, &QDockWidget::setVisible);
+    connect(hitDock, &QDockWidget::visibilityChanged, showListCheck, &QCheckBox::setChecked);
 
 
     // Major grid size selector: presets from the list, or type any size (e.g. 104 x 96).
@@ -181,6 +198,42 @@ Editor::Editor(QWidget *p):QMainWindow(p){
         scene->setBackgroundColor(c);
     });
 
+    // View menu
+    QMenu *viewMenu = menuBar()->addMenu("View");
+    viewMenu->addAction("Zoom +", QKeySequence::ZoomIn, this, [this]{ view->scale(1.25,1.25); updateStatus(); });
+    viewMenu->addAction("Zoom -", QKeySequence::ZoomOut, this, [this]{ view->scale(0.8,0.8); updateStatus(); });
+    viewMenu->addAction("Fit to View", [this]{
+        if (currentPixmapItem) { view->fitInView(currentPixmapItem, Qt::KeepAspectRatio); updateStatus(); }
+    });
+
+    QMenu *bgMenu = viewMenu->addMenu("Background Color");
+    QActionGroup *bgGroup = new QActionGroup(this);
+    for (const QString &name : {QString("White"), QString("Dark Gray"), QString("Light Gray"), QString("Dark Cyan")}) {
+        QAction *a = bgMenu->addAction(name);
+        a->setCheckable(true);
+        bgGroup->addAction(a);
+        connect(a, &QAction::triggered, this, [bgColorCombo, name]{ bgColorCombo->setCurrentText(name); });
+    }
+    // keep combo and menu checks in sync, both directions
+    connect(bgColorCombo, &QComboBox::currentTextChanged, this, [bgGroup](const QString &text){
+        for (QAction *a : bgGroup->actions()) a->setChecked(a->text() == text);
+    });
+    for (QAction *a : bgGroup->actions()) a->setChecked(a->text() == bgColorCombo->currentText());
+
+    showHitboxesAct = viewMenu->addAction("Show Hitboxes");
+    showHitboxesAct->setCheckable(true);
+    showHitboxesAct->setChecked(true);
+    connect(showHitboxesAct, &QAction::toggled, this, [this](bool on){
+        for (auto *it : scene->items()) if (dynamic_cast<HitboxItem*>(it)) it->setVisible(on);
+    });
+    QAction *showRefsAct = viewMenu->addAction("Show References");
+    showRefsAct->setCheckable(true);
+    showRefsAct->setChecked(true);
+    connect(showRefsAct, &QAction::toggled, scene, &GridScene::setShowRefBoxes);
+
+    viewMenu->addSeparator();
+    viewMenu->addAction(hitDock->toggleViewAction());
+    viewMenu->addAction(refDock->toggleViewAction());
 }
 
 void Editor::resizeEvent(QResizeEvent *e) {
@@ -200,7 +253,7 @@ bool Editor::eventFilter(QObject *obj,QEvent *ev) {
                 startPos=view->mapToScene(me->pos());
                 QRectF r(startPos,startPos);
                 HitboxType t=(HitboxType)typeCombo->currentIndex();
-                creatingRect=new HitboxItem(r,t); scene->addItem(creatingRect); creatingRect->setSelected(true);
+                creatingRect=new HitboxItem(r,t); creatingRect->setVisible(showHitboxesAct->isChecked()); scene->addItem(creatingRect); creatingRect->setSelected(true);
                 return true;
             }
             break;
@@ -282,11 +335,19 @@ void Editor::keyPressEvent(QKeyEvent *e) {
     }
 }
 
+bool Editor::confirmDiscard()
+{
+    if (!dirty) return true;
+    return QMessageBox::question(this, "Unsaved Changes",
+        "There are unsaved changes. Continue and discard them?") == QMessageBox::Yes;
+}
+
 void Editor::onOpen(){
+    if (!confirmDiscard()) return;
     QString filePath=QFileDialog::getOpenFileName(this,"Open Image", lastOpenedFolder,"Images (*.png *.jpg *.bmp)");
     if(filePath.isEmpty())return;
     scene->clear(); hitboxes.clear(); currentPixmapItem=nullptr;
-    refBoxes.clear(); scene->setReferenceBoxes(refBoxes);
+    refBoxes.clear(); scene->setReferenceBoxes(refBoxes); updateRefList();
     currentPixmap=QPixmap(filePath);
     if(currentPixmap.isNull())return;
     imagePath = filePath;
@@ -317,6 +378,7 @@ void Editor::onOpen(){
         }
     }
     checkGridFits();   // no sibling json: the grid is still whatever it was before
+    dirty = false;     // the loaded image+json is the new clean baseline
 }
 
 void Editor::onSave(){
@@ -353,11 +415,16 @@ void Editor::onSave(){
         {"cols", currentPixmap.width() / frameWidth}
     };
 
-    QFile file(f); if(file.open(QIODevice::WriteOnly)) file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    QFile file(f);
+    if(file.open(QIODevice::WriteOnly)){
+        file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+        dirty = false;
+    }
     rememberFolder(QFileInfo(f).dir().path());
 }
 
 void Editor::onLoad(){
+    if (!confirmDiscard()) return;
     QString f=QFileDialog::getOpenFileName(this,"Load", lastOpenedFolder,"JSON (*.json)");
     if(f.isEmpty())
         return;
@@ -389,6 +456,7 @@ void Editor::onLoad(){
     view->fitInView(currentPixmapItem,Qt::KeepAspectRatio);
     pushUndoState();
     pushRedoClear();
+    dirty = false;   // freshly loaded data matches its file
     rememberFolder(QFileInfo(f).dir().path());
 }
 
@@ -549,6 +617,7 @@ void Editor::reloadData(QJsonObject& root, QString &jsonPath)
                                    QColor(o["color"].toString()), o["name"].toString()});
         }
     scene->setReferenceBoxes(refBoxes);
+    updateRefList();
     if (root.contains("frame")) {
         const QJsonObject frame = root["frame"].toObject();
         const int w = frame["width"].toInt();
@@ -599,6 +668,7 @@ void Editor::rebuildSceneHitboxes(){
     if(!currentPixmapItem) return;
     for(const HitboxDef &hb:hitboxes){
         HitboxItem *it=new HitboxItem(hb.rect,hb.type);
+        it->setVisible(showHitboxesAct->isChecked());
         scene->addItem(it);
     }
 }
@@ -624,6 +694,17 @@ void Editor::updateHitboxList(){
         QListWidgetItem *it=new QListWidgetItem(s); it->setBackground(typeColor(hb.type).lighter()); hbList->addItem(it);
     }
     updateStatus();
+}
+
+void Editor::updateRefList(){
+    refList->clear();
+    for (const RefBox &rb : refBoxes) {
+        QPixmap swatch(16, 16);
+        swatch.fill(rb.color);
+        refList->addItem(new QListWidgetItem(QIcon(swatch),
+            QString("%1 [%2,%3,%4,%5]").arg(rb.name).arg(rb.rect.x()).arg(rb.rect.y())
+                                       .arg(rb.rect.width()).arg(rb.rect.height())));
+    }
 }
 
 void Editor::updateHitboxesFromScene(){
@@ -666,21 +747,7 @@ void Editor::onSceneContextMenu(const QPoint &pos)
         for (int i = refBoxes.size() - 1; i >= 0; --i)   // last drawn = on top
             if (refBoxes[i].rect.contains(rx, ry)) { idx = i; break; }
         if (idx < 0) return;
-
-        QMenu refMenu(this);
-        QAction *editRefAction = refMenu.addAction("Edit Reference Box");
-        QAction *deleteRefAction = refMenu.addAction("Delete Reference Box");
-        QAction *refSel = refMenu.exec(view->viewport()->mapToGlobal(pos));
-        if (refSel == editRefAction) {
-            RefBox rb = refBoxes[idx];
-            if (askRefBox(rb)) {
-                refBoxes[idx] = rb;
-                scene->setReferenceBoxes(refBoxes);
-            }
-        } else if (refSel == deleteRefAction) {
-            refBoxes.removeAt(idx);
-            scene->setReferenceBoxes(refBoxes);
-        }
+        showRefBoxMenu(idx, view->viewport()->mapToGlobal(pos));
         return;
     }
     selectListItemForSceneItem(static_cast<HitboxItem*>(item));
@@ -787,14 +854,71 @@ void Editor::promoteToReferenceBox(HitboxItem *hb)
 
     refBoxes.append(rb);
     scene->setReferenceBoxes(refBoxes);
+    updateRefList();
 }
 
-void Editor::pushUndoState(){ State s; s.hitboxes=hitboxes; undoStack.push(s); }
+void Editor::onListContextMenu(const QPoint &pos)
+{
+    QListWidgetItem *row = hbList->itemAt(pos);
+    if (!row) return;
+    const int r = hbList->row(row);
+    if (r < 0 || r >= hitboxes.size()) return;
+
+    QMenu menu(this);
+    QAction *deleteAction = menu.addAction("Delete");
+    QMenu *typeMenu = menu.addMenu("Change Type");
+    for (int t = MainBox; t <= Special2Box; ++t) {
+        QPixmap swatch(16, 16);
+        swatch.fill(typeColor((HitboxType)t));
+        QAction *a = typeMenu->addAction(QIcon(swatch), typeName((HitboxType)t));
+        a->setEnabled(t != hitboxes[r].type);
+        a->setData(t);
+    }
+    connect(typeMenu, &QMenu::triggered, this, [this, r](QAction *a) {
+        pushUndoState();
+        hitboxes[r].type = static_cast<HitboxType>(a->data().toInt());
+        reloadScene();
+        pushRedoClear();
+    });
+
+    QAction *sel = menu.exec(hbList->viewport()->mapToGlobal(pos));
+    if (sel == deleteAction) {
+        pushUndoState();
+        hitboxes.removeAt(r);
+        reloadScene();
+        pushRedoClear();
+    }
+}
+
+void Editor::showRefBoxMenu(int idx, const QPoint &globalPos)
+{
+    QMenu menu(this);
+    QAction *editRefAction = menu.addAction("Edit Reference Box");
+    QAction *deleteRefAction = menu.addAction("Delete Reference Box");
+    QAction *sel = menu.exec(globalPos);
+    if (sel == editRefAction) {
+        RefBox rb = refBoxes[idx];
+        if (askRefBox(rb)) {
+            refBoxes[idx] = rb;
+            scene->setReferenceBoxes(refBoxes);
+            updateRefList();
+            dirty = true;
+        }
+    } else if (sel == deleteRefAction) {
+        refBoxes.removeAt(idx);
+        scene->setReferenceBoxes(refBoxes);
+        updateRefList();
+        dirty = true;
+    }
+}
+
+void Editor::pushUndoState(){ State s; s.hitboxes=hitboxes; undoStack.push(s); dirty = true; }  // choke point: every hitbox add/edit/delete goes through here
 void Editor::pushRedoClear(){ while(!redoStack.empty()) redoStack.pop(); }
 void Editor::undo(){ if(undoStack.empty())return; redoStack.push({hitboxes}); hitboxes=undoStack.top().hitboxes; undoStack.pop(); reloadScene(); }
 void Editor::redo(){ if(redoStack.empty())return; undoStack.push({hitboxes}); hitboxes=redoStack.top().hitboxes; redoStack.pop(); reloadScene(); }
 
 void Editor::reloadScene(){
+    dirty = true;   // only reached via undo/redo, which change the data
     scene->clear();
     if(!currentPixmap.isNull()) currentPixmapItem=scene->addPixmap(currentPixmap);
     rebuildSceneHitboxes();

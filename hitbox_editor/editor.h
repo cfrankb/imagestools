@@ -15,6 +15,7 @@ class QGraphicsView;
 class QGraphicsPixmapItem;
 class QComboBox;
 class QListWidget;
+class QAction;
 class QStatusBar;
 
 class Editor : public QMainWindow {
@@ -48,12 +49,16 @@ private:
     HitboxItem* selectedHitboxItem();
     void clearSelection();
     void updateHitboxList();
+    void updateRefList();
     void updateHitboxesFromScene();
     void deleteSelectedHitbox();
     void onSceneContextMenu(const QPoint &pos);
+    void onListContextMenu(const QPoint &pos);
     void selectListItemForSceneItem(HitboxItem *hb);
     void promoteToReferenceBox(HitboxItem *hb);
+    void showRefBoxMenu(int idx, const QPoint &globalPos);   // shared by scene + reference list
     bool askRefBox(RefBox &rb);   // name+color dialog; false = cancelled
+    bool confirmDiscard();        // false = user aborts to keep editing
 
     struct State { QList<HitboxDef> hitboxes; };
     std::stack<State> undoStack, redoStack;
@@ -73,6 +78,8 @@ private:
     QPointF startPos;
     QComboBox *typeCombo;
     QListWidget *hbList;
+    QListWidget *refList;
+    QAction *showHitboxesAct=nullptr;
     QStatusBar *status;
     QPoint currPos;
     QString imagePath;
@@ -82,6 +89,7 @@ private:
     QStringList customGridW;
     QStringList customGridH;
     QList<RefBox> refBoxes;   // ponytail: not undoable, unlike hitboxes
+    bool dirty = false;
 };
 
 #endif // EDITOR_H

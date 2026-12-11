@@ -66,6 +66,7 @@ void GridScene::drawBackground(QPainter *painter, const QRectF &rect)
         painter->drawLine(left, y, right, y);
 
     // Reference boxes: repeated at their relative coords in every grid cell.
+    if (!showRefBoxes) return;
     for (const RefBox &rb : refBoxes) {
         if (rb.rect.isEmpty()) continue;
         QColor fill = rb.color;
