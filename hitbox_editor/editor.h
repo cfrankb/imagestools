@@ -52,6 +52,8 @@ private:
     void deleteSelectedHitbox();
     void onSceneContextMenu(const QPoint &pos);
     void selectListItemForSceneItem(HitboxItem *hb);
+    void promoteToReferenceBox(HitboxItem *hb);
+    bool askRefBox(RefBox &rb);   // name+color dialog; false = cancelled
 
     struct State { QList<HitboxDef> hitboxes; };
     std::stack<State> undoStack, redoStack;
@@ -79,6 +81,7 @@ private:
     QComboBox *gridSizeComboV;
     QStringList customGridW;
     QStringList customGridH;
+    QList<RefBox> refBoxes;   // ponytail: not undoable, unlike hitboxes
 };
 
 #endif // EDITOR_H

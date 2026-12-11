@@ -64,6 +64,22 @@ void GridScene::drawBackground(QPainter *painter, const QRectF &rect)
         painter->drawLine(x, top, x, bottom);
     for (int y = startY; y < bottom; y += majorGridV)
         painter->drawLine(left, y, right, y);
+
+    // Reference boxes: repeated at their relative coords in every grid cell.
+    for (const RefBox &rb : refBoxes) {
+        if (rb.rect.isEmpty()) continue;
+        QColor fill = rb.color;
+        fill.setAlpha(80);   // match hitbox translucency even for opaque dialog picks
+        painter->setPen(QPen(rb.color.darker(), 1));
+        painter->setBrush(fill);
+        for (int oy = startY; oy < bottom; oy += majorGridV)
+            for (int ox = startX; ox < right; ox += majorGridH) {
+                QRectF r(ox + rb.rect.x(), oy + rb.rect.y(), rb.rect.width(), rb.rect.height());
+                if (!r.intersects(rect)) continue;
+                painter->drawRect(r);
+                painter->drawText(r.topLeft() + QPointF(2, 11), rb.name);
+            }
+    }
 }
 
 HitboxItem::HitboxItem(const QRectF &r, HitboxType t):QGraphicsRectItem(r),boxType(t){

@@ -4,6 +4,7 @@
 #include <QColor>
 #include <QGraphicsRectItem>
 #include <QGraphicsScene>
+#include <QList>
 #include <QRect>
 #include <QStringList>
 
@@ -12,6 +13,9 @@ extern const QStringList sizes;
 
 enum HitboxType { MainBox, AttackBox, Special1Box, Special2Box };
 struct HitboxDef { QRect rect; HitboxType type; };
+
+// rect is relative to the top-left of a grid cell; the box is repeated in every cell.
+struct RefBox { QRect rect; QColor color; QString name; };
 
 QColor typeColor(HitboxType t);
 QString typeName(HitboxType t);
@@ -23,6 +27,9 @@ public:
     // Guards against 0/negative: drawBackground does % and += on these.
     void setMajorGrid(int sizeH, int sizeV) { if (sizeH > 0 && sizeV > 0) { majorGridH = sizeH; majorGridV = sizeV; } update(); }
     void setBackgroundColor(const QColor &color) { backgroundColor = color; update(); }
+    void setReferenceBoxes(const QList<RefBox> &boxes) { refBoxes = boxes; update(); }
+    int majorW() const { return majorGridH; }
+    int majorH() const { return majorGridV; }
 
 protected:
     void drawBackground(QPainter *painter, const QRectF &rect) override;
@@ -31,6 +38,7 @@ private:
     int majorGridH = 64;
     int majorGridV = 64;
     QColor backgroundColor = QColor(255, 255, 255);
+    QList<RefBox> refBoxes;
 };
 
 class HitboxItem : public QObject, public QGraphicsRectItem {
