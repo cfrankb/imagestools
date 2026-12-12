@@ -11,9 +11,9 @@ int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QCoreApplication::setOrganizationName("cfrankb");   // QSettings location for remembered state
     QCoreApplication::setApplicationName("HitboxEditor");
-    QMainWindow win;
-    Editor *ed = new Editor;
-    win.setCentralWidget(ed);
+    // Editor IS the main window: never wrap a QMainWindow in another one,
+    // close()/menus/docks act on the inner window and the app never quits.
+    Editor win;
     win.resize(1000, 700);
     win.setWindowTitle("Qt Hitbox Editor");
     win.show();
