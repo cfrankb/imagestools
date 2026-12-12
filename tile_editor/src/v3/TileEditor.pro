@@ -16,3 +16,5 @@ SOURCES += \
 HEADERS += mainwindow.h \
     tileitem.h \
     tilescene.h
+
+RESOURCES += icons.qrc

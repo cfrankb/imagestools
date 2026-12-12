@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QIcon>
 #include <QSharedMemory>
 #include <QMessageBox>
 #include "mainwindow.h"
@@ -21,6 +22,7 @@
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
+    app.setWindowIcon(QIcon(":/data/ph--squares-four.png"));
 
     // Prevent a second instance from opening
     QSharedMemory shared("tileeditor-singleton");

@@ -1,9 +1,14 @@
 # tile editor
 
+![alt text](images/Screenshot_2026-12-12_14-04-35.png)
+
 Qt widget app that splits a tileset image into a grid of tiles and lets you tag
 each tile (type, next tile, animation speed, weight, tag, back tile, granular
 quadrants, flags). Metadata is saved as JSON next to the image; the game consumes
 it through `bin/parse.py`, which emits a C++ header.
+
+
+
 
 ## Build
 
