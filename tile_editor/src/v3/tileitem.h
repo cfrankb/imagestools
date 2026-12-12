@@ -20,6 +20,25 @@ const uint8_t GranualarUR=2; // TOP RIGHT
 const uint8_t GranualarDL=4; // BOTTOM LEFT
 const uint8_t GranualarDR=8; // BOTTOM RIGHT
 
+// per-tile flag bits (serialized as the json field "flags")
+const uint8_t TILE_FLAG_MANUAL = 0x1;       // was the standalone "manual" field
+const uint8_t TILE_FLAG_PRESSURE_PAD = 0x2;
+const uint8_t TILE_FLAG_FLIP_FLOP = 0x4;
+
+struct TileFlagDef
+{
+    const char *name;
+    uint8_t bit;
+};
+
+// Single source for the properties panel checkboxes and the
+// Set Flag / Unset Flag context menus.
+inline constexpr TileFlagDef kTileFlags[] = {
+    {"Manual", TILE_FLAG_MANUAL},
+    {"Pressure pad", TILE_FLAG_PRESSURE_PAD},
+    {"Flip flop", TILE_FLAG_FLIP_FLOP},
+};
+
 class TileItem : public QGraphicsRectItem
 {
 public:
@@ -45,8 +64,8 @@ public:
     void setWeight(const int w);
     int weight() const;
 
-    void setManual(bool m);
-    bool manual() const;
+    void setTileFlags(uint8_t f);
+    uint8_t tileFlags() const;
 
     void setBack(int b);
     int back() const;
@@ -64,7 +83,7 @@ private:
     int m_speed;
     QString m_tag;
     int m_weight = 1;
-    bool m_manual = false;
+    uint8_t m_tileFlags = 0;
     int m_back = -1;
 };
 

@@ -36,13 +36,13 @@ public:
 
 private slots:
     void onGranularToggle(const uint8_t flag, bool on);
+    void onFlagToggle(const uint8_t bit, bool on);
     void applyProperties();
     void exitSelectMode();
     void keyPressEvent(QKeyEvent *event) override;
     void loadImage();
     void setTileSize(int s);
     void showContextMenu(const QPoint &screenPos);
-    void setZoomPreset(int percent);
     void saveJson();
     void loadJson();
     bool readJson(const QString &fn);
@@ -84,7 +84,7 @@ private:
     QCheckBox *m_granUR;
     QCheckBox *m_granDL;
     QCheckBox *m_granDR;
-    QCheckBox *m_manualCheckbox;
+    QList<QCheckBox *> m_flagChecks;
     QSpinBox *m_backSpin;
 
     QString m_imageFolder;

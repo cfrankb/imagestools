@@ -27,8 +27,8 @@ QString TileItem::tag() const { return m_tag; }
 void TileItem::setWeight(const int w) { m_weight = w; }
 int TileItem::weight() const { return m_weight; }
 
-void TileItem::setManual(bool m) { m_manual = m; }
-bool TileItem::manual() const { return m_manual; }
+void TileItem::setTileFlags(uint8_t f) { m_tileFlags = f; }
+uint8_t TileItem::tileFlags() const { return m_tileFlags; }
 
 void TileItem::setBack(int b) { m_back = b; }
 int TileItem::back() const { return m_back; }

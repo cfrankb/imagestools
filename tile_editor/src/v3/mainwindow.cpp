@@ -9,6 +9,7 @@
 #include <QKeySequence>
 #include <QMenuBar>
 #include <QWheelEvent>
+#include <QHash>
 
 MainWindow::MainWindow()
 {
@@ -110,20 +111,6 @@ void MainWindow::createToolbar()
     tb->addWidget(spin);
 
     tb->addSeparator();
-    QLabel *zlbl = new QLabel("Zoom:");
-    tb->addWidget(zlbl);
-    QComboBox *zoomBox = new QComboBox;
-    zoomBox->addItem("100%", 100);
-    zoomBox->addItem("200%", 200);
-    zoomBox->addItem("400%", 400);
-    zoomBox->setCurrentIndex(0);
-    connect(zoomBox, QOverload<int>::of(&QComboBox::activated), this, [this, zoomBox](int)
-            {
-            int pct = zoomBox->currentData().toInt();
-            setZoomPreset(pct); });
-    tb->addWidget(zoomBox);
-
-    tb->addSeparator();
     QAction *fit = tb->addAction("Fit View");
     connect(fit, &QAction::triggered, this, [this]()
             { m_view->fitInView(m_scene->itemsBoundingRect(), Qt::KeepAspectRatio); m_currentZoom = 0; statusBar()->showMessage("Fit to view"); });
@@ -194,20 +181,19 @@ void MainWindow::createDockWidget()
     connect(chkDR, &QCheckBox::toggled, this, [this](bool on)
             { onGranularToggle(GranualarDR, on); });
 
-    QCheckBox *manualCheckbox = new QCheckBox("Toggle Manual", this);
-    connect(manualCheckbox, &QCheckBox::toggled, this, [this](bool on)
-            {
-        QList<QGraphicsItem *> selectedTiles = m_scene->selectedItems();
-        if (selectedTiles.isEmpty())
-            return;
-        for (QGraphicsItem *it : selectedTiles)
-        {
-            TileItem *ti = dynamic_cast<TileItem *>(it);
-            if (ti)
-                ti->setManual(on);
-        }
-        m_scene->update();
-        setModified(true); });
+    QWidget *flagsWidget = new QWidget;
+    QVBoxLayout *flagsLay = new QVBoxLayout(flagsWidget);
+    flagsLay->setContentsMargins(0, 0, 0, 0);
+    flagsLay->setSpacing(2);
+    for (const TileFlagDef &fd : kTileFlags)
+    {
+        QCheckBox *chk = new QCheckBox(fd.name);
+        const uint8_t bit = fd.bit;
+        connect(chk, &QCheckBox::toggled, this, [this, bit](bool on)
+                { onFlagToggle(bit, on); });
+        flagsLay->addWidget(chk);
+        m_flagChecks.append(chk);
+    }
 
     form->addRow(label);
     form->addRow("Type:", typeBox);
@@ -218,7 +204,7 @@ void MainWindow::createDockWidget()
     form->addRow("Speed:", speedSpin);
     form->addRow("Weight:", weightSpin);
     form->addRow("Granular:", granWidget);
-    form->addRow("Manual:", manualCheckbox);
+    form->addRow("Flags:", flagsWidget);
     form->addRow(applyButton);
 
     propDock->setWidget(propWidget);
@@ -236,7 +222,6 @@ void MainWindow::createDockWidget()
     m_granUR = chkUR;
     m_granDL = chkDL;
     m_granDR = chkDR;
-    m_manualCheckbox = manualCheckbox;
     m_backSpin = backSpin;
 
     connect(m_scene, &TileScene::selectionChanged,
@@ -332,15 +317,20 @@ void MainWindow::showContextMenu(const QPoint &screenPos)
     QAction *setTagAct = menu.addAction("Set Tag");
     QAction *setWeightAct = menu.addAction("Set Weight");
 
-    QMenu *manualMenu = menu.addMenu("Set Manual");
-    QAction *m0 = manualMenu->addAction("false");
-    QAction *m1 = manualMenu->addAction("true");
+    QMenu *setFlagMenu = menu.addMenu("Set Flag");
+    QMenu *unsetFlagMenu = menu.addMenu("Unset Flag");
+    QHash<QAction *, QPair<uint8_t, bool>> flagActs; // action -> {bit, set?}
+    for (const TileFlagDef &fd : kTileFlags)
+    {
+        flagActs[setFlagMenu->addAction(fd.name)] = {fd.bit, true};
+        flagActs[unsetFlagMenu->addAction(fd.name)] = {fd.bit, false};
+    }
 
     QAction *chosen = menu.exec(screenPos);
     if (!chosen)
         return;
 
-    if (chosen == a0 || chosen == a1 || chosen == a2 || chosen == a3 || chosen == a4)
+    if (chosen == a0 || chosen == a1 || chosen == a2 || chosen == a3 || chosen == a4 || chosen == a5)
     {
         int t = TileType::Background;
         if (chosen == a1)
@@ -418,13 +408,14 @@ void MainWindow::showContextMenu(const QPoint &screenPos)
             if (ti)
                 ti->setWeight(val);
         }
-    } else if (chosen == m0 || chosen == m1) {
-        bool manual = chosen == m1? true : false;
+    } else if (flagActs.contains(chosen)) {
+        QPair<uint8_t, bool> fe = flagActs.value(chosen);
         for (QGraphicsItem *it : sel)
         {
             TileItem *ti = dynamic_cast<TileItem *>(it);
             if (ti)
-                ti->setManual(manual);
+                ti->setTileFlags(fe.second ? (uint8_t)(ti->tileFlags() | fe.first)
+                                           : (uint8_t)(ti->tileFlags() & ~fe.first));
         }
     } else if (chosen == setBack)
     {
@@ -440,17 +431,6 @@ void MainWindow::showContextMenu(const QPoint &screenPos)
         }
     }
     setModified(true);
-}
-
-void MainWindow::setZoomPreset(int percent)
-{
-    if (percent <= 0)
-        return;
-    m_currentZoom = percent;
-    m_view->resetTransform();
-    double factor = percent / 100.0;
-    m_view->scale(factor, factor);
-    statusBar()->showMessage(QString("Zoom: %1%").arg(percent));
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
@@ -517,8 +497,8 @@ void MainWindow::saveJson()
             t["w"] = ti->weight();
         if (ti->granular())
             t["granular"] = ti->granular();
-        if (ti->manual())
-            t["manual"] = ti->manual();
+        if (ti->tileFlags())
+            t["flags"] = ti->tileFlags();
         if (ti->back() >= 0)
             t["back"] = ti->back();
         if (!t.empty()) {
@@ -618,7 +598,9 @@ bool MainWindow::readJson(const QString &fn)
         QString tag = o.value("tag").toString();
         int weight = o.contains("w") ? o["w"].toInt() : 1;
         int granular = o.contains("granular") ? o["granular"].toInt(0) : 0;
-        bool manual = o.contains("manual") ? o["manual"].toBool(false) : false;
+        int flags = o.value("flags").toInt(0);
+        if (o.value("manual").toBool(false)) // deprecated: only old files have it
+            flags |= TILE_FLAG_MANUAL;
         int back = o.value("back").toInt(-1);
         // find item by index
         QList<QGraphicsItem *> allItems = m_scene->items(Qt::AscendingOrder);
@@ -635,7 +617,7 @@ bool MainWindow::readJson(const QString &fn)
                 ti->setTag(tag);
                 ti->setWeight(weight);
                 ti->setGranular(static_cast<uint8_t>(granular));
-                ti->setManual(manual);
+                ti->setTileFlags(static_cast<uint8_t>(flags));
                 ti->setBack(back);
                 break;
             }
@@ -718,7 +700,8 @@ void MainWindow::updatePropertiesPanel()
         m_granUR->setEnabled(false);
         m_granDL->setEnabled(false);
         m_granDR->setEnabled(false);
-        m_manualCheckbox->setEnabled(false);
+        for (QCheckBox *chk : m_flagChecks)
+            chk->setEnabled(false);
         m_backSpin->setEnabled(false);
         m_label->setText("TILE: --");
         return;
@@ -734,16 +717,18 @@ void MainWindow::updatePropertiesPanel()
     m_granUR->setEnabled(true);
     m_granDL->setEnabled(true);
     m_granDR->setEnabled(true);
-    m_manualCheckbox->setEnabled(true);
+    for (QCheckBox *chk : m_flagChecks)
+        chk->setEnabled(true);
     m_backSpin->setEnabled(true);
 
     // Show first selected tile's values
     const auto &it = dynamic_cast<TileItem *>(selectedTiles.first());
 
-    // Populate the "Manual" checkbox (block signals to avoid feedback loop)
+    // Populate the flag checkboxes (block signals to avoid feedback loop)
+    for (int i = 0; i < m_flagChecks.size(); ++i)
     {
-        QSignalBlocker b(m_manualCheckbox);
-        m_manualCheckbox->setChecked(it->manual());
+        QSignalBlocker b(m_flagChecks[i]);
+        m_flagChecks[i]->setChecked(it->tileFlags() & kTileFlags[i].bit);
     }
 
     int idx = it->data(TileItem::TypeRole).toInt();
@@ -847,6 +832,26 @@ void MainWindow::onGranularToggle(const uint8_t flag, bool on)
     }
 
     // Repaint highlighted tiles
+    m_scene->update();
+    setModified(true);
+}
+
+void MainWindow::onFlagToggle(const uint8_t bit, bool on)
+{
+    QList<QGraphicsItem *> selectedTiles = m_scene->selectedItems();
+    if (selectedTiles.isEmpty())
+        return;
+
+    for (QGraphicsItem *it : selectedTiles)
+    {
+        TileItem *ti = dynamic_cast<TileItem *>(it);
+        if (!ti)
+            continue;
+        uint8_t v = ti->tileFlags();
+        v = on ? (uint8_t)(v | bit) : (uint8_t)(v & ~bit);
+        ti->setTileFlags(v);
+    }
+
     m_scene->update();
     setModified(true);
 }
