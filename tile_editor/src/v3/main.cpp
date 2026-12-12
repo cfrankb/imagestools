@@ -11,7 +11,7 @@
 // - Selected tiles highlighted; non-background tiles get colored overlay
 // - Per-tile granular quadrant flags (2x2): semi-transparent purple overlay,
 //   checkbox UI in the properties panel, persisted in the tileset JSON
-// - Zoom presets: 100%, 200%, 400%
+// - Zoom presets: 100%, 200%, 400% ; mouse wheel zooms under the cursor
 // - Save/Load tileset metadata (JSON): image path, tile size, per-tile type/next/speed
 
 // Build with Qt6/Qt5 (qmake/CMake/Qt Creator)

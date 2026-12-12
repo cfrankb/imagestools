@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QKeySequence>
 #include <QMenuBar>
+#include <QWheelEvent>
 
 MainWindow::MainWindow()
 {
@@ -24,6 +25,7 @@ MainWindow::MainWindow()
     m_view = new QGraphicsView(m_scene);
     m_view->setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
     m_view->setDragMode(QGraphicsView::NoDrag);
+    m_view->viewport()->installEventFilter(this);
 
     QWidget *central = new QWidget;
     QVBoxLayout *vlay = new QVBoxLayout;
@@ -115,7 +117,7 @@ void MainWindow::createToolbar()
     zoomBox->addItem("200%", 200);
     zoomBox->addItem("400%", 400);
     zoomBox->setCurrentIndex(0);
-    connect(zoomBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, zoomBox](int)
+    connect(zoomBox, QOverload<int>::of(&QComboBox::activated), this, [this, zoomBox](int)
             {
             int pct = zoomBox->currentData().toInt();
             setZoomPreset(pct); });
@@ -449,6 +451,26 @@ void MainWindow::setZoomPreset(int percent)
     double factor = percent / 100.0;
     m_view->scale(factor, factor);
     statusBar()->showMessage(QString("Zoom: %1%").arg(percent));
+}
+
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_view->viewport() && event->type() == QEvent::Wheel)
+    {
+        QWheelEvent *we = static_cast<QWheelEvent *>(event);
+        double cur = m_view->transform().m11();
+        double f = we->angleDelta().y() > 0 ? 1.25 : 0.8;
+        if (cur * f >= 0.1 && cur * f <= 20.0)
+        {
+            m_view->setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
+            m_view->scale(f, f);
+            m_view->setTransformationAnchor(QGraphicsView::AnchorViewCenter);
+            m_currentZoom = qRound(m_view->transform().m11() * 100.0);
+            statusBar()->showMessage(QString("Zoom: %1%").arg(m_currentZoom));
+        }
+        return true;
+    }
+    return QMainWindow::eventFilter(watched, event);
 }
 
 void MainWindow::saveJson()
