@@ -19,11 +19,20 @@ set(HEADERS
     hitbox.h
 )
 
-qt6_add_executable(HitboxEditor ${SOURCES} ${HEADERS})
+set(RESOURCES
+    resources.qrc
+)
+
+if(WIN32)
+    list(APPEND RESOURCES app.rc)
+endif()
+
+qt6_add_executable(HitboxEditor ${SOURCES} ${HEADERS} ${RESOURCES})
 
 target_link_libraries(HitboxEditor PRIVATE Qt6::Core Qt6::Widgets)
 
-# Enable automatic MOC processing
+# Enable automatic MOC and RCC processing
 set_target_properties(HitboxEditor PROPERTIES
     AUTOMOC ON
+    AUTORCC ON
 )

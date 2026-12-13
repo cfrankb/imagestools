@@ -1,0 +1,7 @@
+The Hitbox Editor application icon files in this directory
+(hitbox_editor.svg, hitbox_editor_*.png, hitbox_editor.ico)
+are dedicated to the public domain under CC0 1.0.
+
+https://creativecommons.org/publicdomain/zero/1.0/
+
+No attribution required. Use, modify and redistribute freely.

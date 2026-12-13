@@ -1,0 +1,5 @@
+<!DOCTYPE RCC><RCC version="1.0">
+<qresource prefix="/icons">
+    <file alias="hitbox_editor.svg">icons/hitbox_editor.svg</file>
+</qresource>
+</RCC>

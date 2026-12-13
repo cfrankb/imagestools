@@ -5,10 +5,12 @@
 #include "editor.h"
 
 #include <QApplication>
+#include <QIcon>
 #include <QMainWindow>
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
+    app.setWindowIcon(QIcon(":/icons/hitbox_editor.svg")); // inherited by all windows/dialogs
     QCoreApplication::setOrganizationName("cfrankb");   // QSettings location for remembered state
     QCoreApplication::setApplicationName("HitboxEditor");
     // Editor IS the main window: never wrap a QMainWindow in another one,

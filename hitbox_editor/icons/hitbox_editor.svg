@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Hitbox Editor application icon.
+  Dedicated to the public domain under CC0 1.0:
+  https://creativecommons.org/publicdomain/zero/1.0/
+  No attribution required; use, modify and redistribute freely.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- app tile -->
+  <rect x="4" y="4" width="120" height="120" rx="18" fill="#1e1e28"/>
+  <rect x="4" y="4" width="120" height="120" rx="18" fill="none" stroke="#3a3a4a" stroke-width="3"/>
+  <!-- 8px-style grid over the "sprite sheet" cell -->
+  <g stroke="#343442" stroke-width="1">
+    <path d="M28 12V116M44 12V116M60 12V116M76 12V116M92 12V116M108 12V116"/>
+    <path d="M12 28H116M12 44H116M12 60H116M12 76H116M12 92H116M12 108H116"/>
+  </g>
+  <!-- simple fighter silhouette -->
+  <g fill="#8a8aa0">
+    <circle cx="58" cy="34" r="10"/>
+    <rect x="46" y="48" width="24" height="30" rx="6"/>
+    <rect x="70" y="50" width="26" height="9" rx="4.5"/>
+    <rect x="46" y="82" width="9" height="26" rx="4"/>
+    <rect x="61" y="82" width="9" height="26" rx="4"/>
+  </g>
+  <!-- main hitbox (green, like MainBox) with resize handles -->
+  <rect x="38" y="18" width="44" height="94" fill="rgba(0,255,0,0.28)" stroke="#00c800" stroke-width="2.5"/>
+  <g fill="#ffffff" stroke="#00c800" stroke-width="1.5">
+    <rect x="34" y="14" width="8" height="8"/>
+    <rect x="78" y="14" width="8" height="8"/>
+    <rect x="34" y="108" width="8" height="8"/>
+    <rect x="78" y="108" width="8" height="8"/>
+  </g>
+  <!-- attack hitbox (red, like AttackBox) -->
+  <rect x="82" y="44" width="24" height="20" fill="rgba(255,0,0,0.32)" stroke="#d00000" stroke-width="2.5"/>
+</svg>
