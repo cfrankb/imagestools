@@ -45,6 +45,7 @@ private:
     void checkGridFits();
     QRect snapToGrid(const QRect &rect);
     void updateStatus();
+    void updateTitle();
     void rebuildSceneHitboxes();
     HitboxItem* selectedHitboxItem();
     void clearSelection();

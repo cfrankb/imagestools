@@ -400,6 +400,12 @@ bool Editor::confirmDiscard()
     return true;
 }
 
+void Editor::updateTitle(){
+    setWindowTitle(imagePath.isEmpty()
+        ? QString("Qt Hitbox Editor")
+        : QFileInfo(imagePath).fileName() + " - Qt Hitbox Editor");
+}
+
 void Editor::onOpen(){
     if (!confirmDiscard()) return;
     QString filePath=QFileDialog::getOpenFileName(this,"Open Image", lastOpenedFolder,"Images (*.png *.jpg *.bmp)");
@@ -414,7 +420,7 @@ void Editor::onOpen(){
     updateHitboxList();
     pushUndoState();
     pushRedoClear();
-    setWindowTitle(QFileInfo(imagePath).baseName());
+    updateTitle();
     rememberFolder(QFileInfo(imagePath).dir().path());
 
     QFileInfo info(filePath);
@@ -505,6 +511,7 @@ void Editor::onLoad(){
     }
     currentPixmap = pix;
     imagePath = path;
+    updateTitle();
     scene->clear();
     hitboxes.clear();
     currentPixmapItem=scene->addPixmap(currentPixmap);
