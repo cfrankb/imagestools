@@ -11,7 +11,7 @@
 static const int GRID = 8;
 extern const QStringList sizes;
 
-enum HitboxType { MainBox, AttackBox, Special1Box, Special2Box, WalkBox };
+enum HitboxType { MainBox, AttackBox, Special1Box, Special2Box, WalkBox, AnchorBox };
 struct HitboxDef { QRect rect; HitboxType type; };
 
 // rect is relative to the top-left of a grid cell; the box is repeated in every cell.
