@@ -1,6 +1,7 @@
 #include "editor.h"
 
 #include <QDebug>
+#include <QCloseEvent>
 #include <QFileDialog>
 #include <QColorDialog>
 #include <QDialog>
@@ -132,7 +133,7 @@ Editor::Editor(QWidget *p):QMainWindow(p){
     fileMenu->addAction("Save", QKeySequence::Save, this, &Editor::onSave);
     fileMenu->addAction("Import", this, &Editor::onImport);
     fileMenu->addSeparator();
-    fileMenu->addAction("Exit", QKeySequence::Quit, this, [this]{ if (confirmDiscard()) close(); });
+    fileMenu->addAction("Exit", QKeySequence::Quit, this, [this]{ close(); });
 
     hbList=new QListWidget;
     hbList->setMinimumHeight(100);
@@ -385,6 +386,11 @@ void Editor::keyPressEvent(QKeyEvent *e) {
     }
 }
 
+void Editor::closeEvent(QCloseEvent *e){
+    // single choke point: menu Exit, window X and quit-on-last-window all land here
+    if (confirmDiscard()) e->accept(); else e->ignore();
+}
+
 bool Editor::confirmDiscard()
 {
     if (!dirty) return true;
@@ -401,9 +407,10 @@ bool Editor::confirmDiscard()
 }
 
 void Editor::updateTitle(){
-    setWindowTitle(imagePath.isEmpty()
+    const QString name = imagePath.isEmpty()
         ? QString("Qt Hitbox Editor")
-        : QFileInfo(imagePath).fileName() + " - Qt Hitbox Editor");
+        : QFileInfo(imagePath).fileName() + " - Qt Hitbox Editor";
+    setWindowTitle(dirty ? "*" + name : name);
 }
 
 void Editor::onOpen(){
@@ -442,7 +449,7 @@ void Editor::onOpen(){
         }
     }
     checkGridFits();   // no sibling json: the grid is still whatever it was before
-    dirty = false;     // the loaded image+json is the new clean baseline
+    setDirty(false);     // the loaded image+json is the new clean baseline
 }
 
 void Editor::onSave(){
@@ -482,7 +489,7 @@ void Editor::onSave(){
     QFile file(f);
     if(file.open(QIODevice::WriteOnly)){
         file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-        dirty = false;
+        setDirty(false);
     }
     rememberFolder(QFileInfo(f).dir().path());
 }
@@ -521,7 +528,7 @@ void Editor::onLoad(){
     view->fitInView(currentPixmapItem,Qt::KeepAspectRatio);
     pushUndoState();
     pushRedoClear();
-    dirty = false;   // freshly loaded data matches its file
+    setDirty(false);   // freshly loaded data matches its file
     rememberFolder(QFileInfo(f).dir().path());
 }
 
@@ -990,7 +997,7 @@ void Editor::showRefBoxMenu(int idx, const QPoint &globalPos)
             refBoxes[idx].rect = r;
             scene->setReferenceBoxes(refBoxes);
             updateRefList();
-            dirty = true;
+            setDirty(true);
         }
     } else if (sel == editRefAction) {
         RefBox rb = refBoxes[idx];
@@ -998,23 +1005,23 @@ void Editor::showRefBoxMenu(int idx, const QPoint &globalPos)
             refBoxes[idx] = rb;
             scene->setReferenceBoxes(refBoxes);
             updateRefList();
-            dirty = true;
+            setDirty(true);
         }
     } else if (sel == deleteRefAction) {
         refBoxes.removeAt(idx);
         scene->setReferenceBoxes(refBoxes);
         updateRefList();
-        dirty = true;
+        setDirty(true);
     }
 }
 
-void Editor::pushUndoState(){ State s; s.hitboxes=hitboxes; undoStack.push(s); dirty = true; }  // choke point: every hitbox add/edit/delete goes through here
+void Editor::pushUndoState(){ State s; s.hitboxes=hitboxes; undoStack.push(s); setDirty(true); }  // choke point: every hitbox add/edit/delete goes through here
 void Editor::pushRedoClear(){ while(!redoStack.empty()) redoStack.pop(); }
 void Editor::undo(){ if(undoStack.empty())return; redoStack.push({hitboxes}); hitboxes=undoStack.top().hitboxes; undoStack.pop(); reloadScene(); }
 void Editor::redo(){ if(redoStack.empty())return; undoStack.push({hitboxes}); hitboxes=redoStack.top().hitboxes; redoStack.pop(); reloadScene(); }
 
 void Editor::reloadScene(){
-    dirty = true;   // only reached via undo/redo, which change the data
+    setDirty(true);   // only reached via undo/redo, which change the data
     scene->clear();
     if(!currentPixmap.isNull()) currentPixmapItem=scene->addPixmap(currentPixmap);
     rebuildSceneHitboxes();

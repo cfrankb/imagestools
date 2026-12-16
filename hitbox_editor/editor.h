@@ -25,6 +25,7 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent *e) override;
+    void closeEvent(QCloseEvent *e) override;
     bool eventFilter(QObject *obj,QEvent *ev) override;
     void keyPressEvent(QKeyEvent *e) override;
 
@@ -91,6 +92,7 @@ private:
     QStringList customGridH;
     QList<RefBox> refBoxes;   // ponytail: not undoable, unlike hitboxes
     bool dirty = false;
+    void setDirty(bool d){ dirty = d; updateTitle(); }
 };
 
 #endif // EDITOR_H

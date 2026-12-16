@@ -13,3 +13,6 @@ the following action check the `dirty flag` before proceeding. prompt the user w
 - Exit 
 
 `save`  and `load` clear the `dirty flag`,
+
+the window title shows a leading `*` while dirty (e.g. `*sprite.png - Qt Hitbox Editor`).
+All transitions go through `Editor::setDirty()`, which refreshes the title.

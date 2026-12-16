@@ -10,7 +10,7 @@ Open a sprite sheet and define custom hitboxes per frame. Hitboxes snap to an 8p
 - **Reference boxes** — promote a hitbox to a named, colored box that repeats at its cell-relative coordinates in *every* frame, useful as a shared reference (e.g. foot position). Edit or delete from the canvas or the References list.
 - **Zoom** — mouse wheel zooms toward the cursor; Zoom +/− and Fit to View in the View menu.
 - **Layout** — File and View menus; Hitbox List and References are dock widgets along the bottom; background color choices; toggles for hitbox and reference visibility.
-- **Safety** — dirty-flag prompt (Save / Discard / Cancel) on Open, Load and Exit.
+- **Safety** — dirty-flag prompt (Save / Discard / Cancel) on Open, Load and Exit; `*` in the title bar while dirty.
 
 ## File format
 
