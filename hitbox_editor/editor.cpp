@@ -114,7 +114,7 @@ Editor::Editor(QWidget *p):QMainWindow(p){
     QPushButton *zoomOutBtn=new QPushButton("Zoom -");
     QLabel *typeLbl=new QLabel("Type:");
     typeCombo=new QComboBox;
-    for (int t = MainBox; t <= Special2Box; ++t) {
+    for (int t = MainBox; t <= WalkBox; ++t) {
         QPixmap swatch(16, 16);
         swatch.fill(typeColor((HitboxType)t));
         typeCombo->addItem(QIcon(swatch), typeName((HitboxType)t));
@@ -817,7 +817,7 @@ void Editor::onSceneContextMenu(const QPoint &pos)
     QAction *promoteAction = menu.addAction("Promote to Reference Box");
     QMenu *typeMenu = menu.addMenu("Change Type");
     if (auto hb = dynamic_cast<HitboxItem*>(item)) {
-        for (int t = MainBox; t <= Special2Box; ++t) {
+        for (int t = MainBox; t <= WalkBox; ++t) {
             QPixmap swatch(16, 16);
             swatch.fill(typeColor((HitboxType)t));
             QAction *a = typeMenu->addAction(QIcon(swatch), typeName((HitboxType)t));
@@ -939,7 +939,7 @@ void Editor::onListContextMenu(const QPoint &pos)
     QAction *deleteAction = menu.addAction("Delete");
     QAction *listResizeAction = menu.addAction("Resize");
     QMenu *typeMenu = menu.addMenu("Change Type");
-    for (int t = MainBox; t <= Special2Box; ++t) {
+    for (int t = MainBox; t <= WalkBox; ++t) {
         QPixmap swatch(16, 16);
         swatch.fill(typeColor((HitboxType)t));
         QAction *a = typeMenu->addAction(QIcon(swatch), typeName((HitboxType)t));

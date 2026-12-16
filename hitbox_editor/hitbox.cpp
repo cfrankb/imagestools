@@ -14,6 +14,7 @@ QColor typeColor(HitboxType t) {
     case AttackBox: return QColor(255,0,0,80);
     case Special1Box: return QColor(0,0,255,80);
     case Special2Box: return QColor(128,0,128,80);
+    case WalkBox: return QColor(0,128,255,80);
     }
     return QColor(200,200,200,80);
 }
@@ -24,6 +25,7 @@ QString typeName(HitboxType t){
     case AttackBox: return "Attack";
     case Special1Box: return "Special1";
     case Special2Box: return "Special2";
+    case WalkBox: return "Walkbox";
     }
     return "Unknown";
 }
