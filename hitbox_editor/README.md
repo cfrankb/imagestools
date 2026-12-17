@@ -9,7 +9,7 @@ Open a sprite sheet and define custom hitboxes per frame. Hitboxes snap to an 8p
 - **Hitboxes** — draw with the mouse, drag to move (8px snap), six types (Main / Attack / Special1 / Special2 / Walkbox / Anchorbox) with color-coded rendering, right-click menus on canvas and list for Delete / Resize / Change Type (with type color swatches) / Promote to Reference Box, undo/redo (Ctrl+Z / Ctrl+Y), Delete All.
 - **Reference boxes** — promote a hitbox to a named, colored box that repeats at its cell-relative coordinates in *every* frame, useful as a shared reference (e.g. foot position). Edit or delete from the canvas or the References list.
 - **Zoom** — mouse wheel zooms toward the cursor; Zoom +/− and Fit to View in the View menu.
-- **Layout** — File and View menus; Hitbox List and References are dock widgets along the bottom; background color choices; toggles for hitbox and reference visibility.
+- **Layout** — File, View and Help menus; Hitbox List and References are dock widgets along the bottom; background color choices; toggles for hitbox and reference visibility.
 - **Safety** — dirty-flag prompt (Save / Discard / Cancel) on Open, Load and Exit; `*` in the title bar while dirty.
 
 ## File format

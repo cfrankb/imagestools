@@ -312,6 +312,19 @@ Editor::Editor(QWidget *p):QMainWindow(p){
     QAction *refToggle = refDock->toggleViewAction();
     refToggle->setStatusTip("Show or hide the references list");
     viewMenu->addAction(refToggle);
+
+    // Help menu
+    QMenu *helpMenu = menuBar()->addMenu("Help");
+    helpMenu->menuAction()->setStatusTip("Help");
+    helpMenu->addAction("About", [this]{
+        QMessageBox::about(this, "About Qt Hitbox Editor",
+            "<b>Qt Hitbox Editor</b><br><br>"
+            "Open a sprite sheet and define custom hitboxes per frame.<br>"
+            "Hitboxes snap to an 8px grid; the frame size is configurable "
+            "per axis and saved with the data.");
+    })->setStatusTip("About this application");
+    helpMenu->addAction("About Qt", [this]{ QMessageBox::aboutQt(this); })
+        ->setStatusTip("About Qt");
 }
 
 void Editor::resizeEvent(QResizeEvent *e) {
