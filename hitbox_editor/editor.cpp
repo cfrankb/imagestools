@@ -1,5 +1,6 @@
 #include "editor.h"
 
+#include <algorithm>
 #include <QDebug>
 #include <QCloseEvent>
 #include <QFileDialog>
@@ -37,6 +38,7 @@
 #include <QWidget>
 
 static const int kMaxCustomGrid = 4;   // remembered typed sizes per axis
+static const int kMaxRecent = 16;      // remembered recent JSON documents
 
 // Grid sizes must be positive multiples of 8 - the minor grid and hitbox snap are both 8px.
 // Ties round up; anything under 8 (including a blank field) becomes 8.
@@ -101,6 +103,11 @@ static QColor bgColorNamed(const QString &name)
 Editor::Editor(QWidget *p):QMainWindow(p){
     lastOpenedFolder = QSettings().value("lastFolder", QDir::homePath()).toString();
 
+    // drop remembered files that no longer exist
+    recentFiles = QSettings().value("recentFiles").toStringList();
+    recentFiles.erase(std::remove_if(recentFiles.begin(), recentFiles.end(),
+        [](const QString &p){ return !QFile::exists(p); }), recentFiles.end());
+
     scene=new GridScene(this);
     view=new QGraphicsView(scene,this);
     view->setRenderHints(QPainter::Antialiasing|QPainter::SmoothPixmapTransform);
@@ -128,12 +135,21 @@ Editor::Editor(QWidget *p):QMainWindow(p){
 
     // File menu (replaces the old Open/Save/Load/Import buttons)
     QMenu *fileMenu = menuBar()->addMenu("File");
-    fileMenu->addAction("Open Image", QKeySequence::Open, this, &Editor::onOpen);
-    fileMenu->addAction("Load", this, &Editor::onLoad);
-    fileMenu->addAction("Save", QKeySequence::Save, this, &Editor::onSave);
-    fileMenu->addAction("Import", this, &Editor::onImport);
+    fileMenu->menuAction()->setStatusTip("File operations");
+    fileMenu->addAction("Open Image", QKeySequence::Open, this, &Editor::onOpen)
+        ->setStatusTip("Open an image and load its hitbox JSON");
+    fileMenu->addAction("Load", this, &Editor::onLoad)
+        ->setStatusTip("Load hitboxes from a JSON file");
+    fileMenu->addAction("Save", QKeySequence::Save, this, &Editor::onSave)
+        ->setStatusTip("Save hitboxes to a JSON file");
+    fileMenu->addAction("Change Image", this, &Editor::onImport)
+        ->setStatusTip("Copy hitboxes from another image's JSON into the current image");
+    recentMenu = fileMenu->addMenu("Recent Files");
+    recentMenu->menuAction()->setStatusTip("Recently opened hitbox JSON files");
+    rebuildRecentMenu();
     fileMenu->addSeparator();
-    fileMenu->addAction("Exit", QKeySequence::Quit, this, [this]{ close(); });
+    fileMenu->addAction("Exit", QKeySequence::Quit, this, [this]{ close(); })
+        ->setStatusTip("Close the editor (asks to save unsaved changes)");
 
     hbList=new QListWidget;
     hbList->setMinimumHeight(100);
@@ -249,19 +265,24 @@ Editor::Editor(QWidget *p):QMainWindow(p){
 
     // View menu
     QMenu *viewMenu = menuBar()->addMenu("View");
-    viewMenu->addAction("Zoom +", QKeySequence::ZoomIn, this, [this]{ view->scale(1.25,1.25); updateStatus(); });
-    viewMenu->addAction("Zoom -", QKeySequence::ZoomOut, this, [this]{ view->scale(0.8,0.8); updateStatus(); });
+    viewMenu->menuAction()->setStatusTip("View options");
+    viewMenu->addAction("Zoom +", QKeySequence::ZoomIn, this, [this]{ view->scale(1.25,1.25); updateStatus(); })
+        ->setStatusTip("Zoom in");
+    viewMenu->addAction("Zoom -", QKeySequence::ZoomOut, this, [this]{ view->scale(0.8,0.8); updateStatus(); })
+        ->setStatusTip("Zoom out");
     viewMenu->addAction("Fit to View", [this]{
         if (currentPixmapItem) { view->fitInView(currentPixmapItem, Qt::KeepAspectRatio); updateStatus(); }
-    });
+    })->setStatusTip("Fit the image to the view");
 
     QMenu *bgMenu = viewMenu->addMenu("Background Color");
+    bgMenu->menuAction()->setStatusTip("Canvas background color");
     QActionGroup *bgGroup = new QActionGroup(this);
     for (const QString &name : {QString("White"), QString("Dark Gray"), QString("Light Gray"), QString("Dark Cyan")}) {
         QPixmap swatch(16, 16);
         swatch.fill(bgColorNamed(name));
         QAction *a = bgMenu->addAction(QIcon(swatch), name);
         a->setCheckable(true);
+        a->setStatusTip("Set canvas background to " + name);
         bgGroup->addAction(a);
         connect(a, &QAction::triggered, this, [bgColorCombo, name]{ bgColorCombo->setCurrentText(name); });
     }
@@ -273,18 +294,24 @@ Editor::Editor(QWidget *p):QMainWindow(p){
 
     showHitboxesAct = viewMenu->addAction("Show Hitboxes");
     showHitboxesAct->setCheckable(true);
+    showHitboxesAct->setStatusTip("Show or hide hitbox rectangles");
     showHitboxesAct->setChecked(true);
     connect(showHitboxesAct, &QAction::toggled, this, [this](bool on){
         for (auto *it : scene->items()) if (dynamic_cast<HitboxItem*>(it)) it->setVisible(on);
     });
     QAction *showRefsAct = viewMenu->addAction("Show References");
     showRefsAct->setCheckable(true);
+    showRefsAct->setStatusTip("Show or hide reference boxes");
     showRefsAct->setChecked(true);
     connect(showRefsAct, &QAction::toggled, scene, &GridScene::setShowRefBoxes);
 
     viewMenu->addSeparator();
-    viewMenu->addAction(hitDock->toggleViewAction());
-    viewMenu->addAction(refDock->toggleViewAction());
+    QAction *hitToggle = hitDock->toggleViewAction();
+    hitToggle->setStatusTip("Show or hide the hitbox list");
+    viewMenu->addAction(hitToggle);
+    QAction *refToggle = refDock->toggleViewAction();
+    refToggle->setStatusTip("Show or hide the references list");
+    viewMenu->addAction(refToggle);
 }
 
 void Editor::resizeEvent(QResizeEvent *e) {
@@ -443,6 +470,7 @@ void Editor::onOpen(){
             if (doc.isObject()) {
                 QJsonObject root = doc.object();
                 reloadData(root, jsonPath);
+                rememberFile(jsonPath);
             }
         } else {
             QMessageBox::warning(this, "Warning", "Cannot open " + jsonPath + " for reading.");
@@ -499,37 +527,44 @@ void Editor::onLoad(){
     QString f=QFileDialog::getOpenFileName(this,"Load", lastOpenedFolder,"JSON (*.json)");
     if(f.isEmpty())
         return;
-    QFile file(f);
+    loadJson(f);
+}
+
+// Single entry point for opening a hitbox document (Load menu + Recent Files).
+void Editor::loadJson(QString path)
+{
+    QFile file(path);
     if(!file.open(QIODevice::ReadOnly))return;
     QJsonDocument doc=QJsonDocument::fromJson(file.readAll());
     QJsonObject root=doc.object();
-    QString path=root["imagePath"].toString();
-    QPixmap pix(path);
+    QString imgPath=root["imagePath"].toString();
+    QPixmap pix(imgPath);
     if (pix.isNull()) {   // stale/foreign path in the JSON: ask for the real file
-        QDir dir = path.isEmpty() ? QDir(lastOpenedFolder) : QFileInfo(path).absoluteDir();
+        QDir dir = imgPath.isEmpty() ? QDir(lastOpenedFolder) : QFileInfo(imgPath).absoluteDir();
         QString picked = QFileDialog::getOpenFileName(this,
-            "Find image for " + QFileInfo(f).fileName(),
+            "Find image for " + QFileInfo(path).fileName(),
             dir.exists() ? dir.path() : lastOpenedFolder,
             "Images (*.png *.jpg *.bmp)");
         if (picked.isEmpty()) return;                 // cancelled: keep the current image
         pix = QPixmap(picked);
         if (pix.isNull()) { QMessageBox::warning(this, "Load Failed", "Cannot load image:\n" + picked); return; }
-        path = picked;
+        imgPath = picked;
     }
     currentPixmap = pix;
-    imagePath = path;
+    imagePath = imgPath;
     updateTitle();
     scene->clear();
     hitboxes.clear();
     currentPixmapItem=scene->addPixmap(currentPixmap);
 
-    reloadData(root, f);
+    reloadData(root, path);
 
     view->fitInView(currentPixmapItem,Qt::KeepAspectRatio);
     pushUndoState();
     pushRedoClear();
     setDirty(false);   // freshly loaded data matches its file
-    rememberFolder(QFileInfo(f).dir().path());
+    rememberFolder(QFileInfo(path).dir().path());
+    rememberFile(path);
 }
 
 void Editor::onImport()
@@ -663,6 +698,30 @@ void Editor::rememberFolder(const QString &dir)
 {
     lastOpenedFolder = dir;
     QSettings().setValue("lastFolder", dir);
+}
+
+// Keeps the last kMaxRecent opened JSON documents, most recent first, in QSettings.
+void Editor::rememberFile(const QString &path)
+{
+    recentFiles.removeAll(path);
+    recentFiles.prepend(path);
+    while (recentFiles.size() > kMaxRecent) recentFiles.removeLast();
+    QSettings().setValue("recentFiles", recentFiles);
+    rebuildRecentMenu();
+}
+
+void Editor::rebuildRecentMenu()
+{
+    recentMenu->clear();
+    for (const QString &p : recentFiles) {
+        QAction *a = recentMenu->addAction(QFileInfo(p).fileName());
+        a->setStatusTip(p);   // hovering an entry shows its full path in the status bar
+        connect(a, &QAction::triggered, this, [this, p]{
+            if (!confirmDiscard()) return;
+            loadJson(p);
+        });
+    }
+    recentMenu->setEnabled(!recentFiles.isEmpty());
 }
 
 void Editor::reloadData(QJsonObject& root, QString &jsonPath)

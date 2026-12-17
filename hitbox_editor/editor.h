@@ -16,6 +16,7 @@ class QGraphicsPixmapItem;
 class QComboBox;
 class QListWidget;
 class QAction;
+class QMenu;
 class QStatusBar;
 
 class Editor : public QMainWindow {
@@ -39,6 +40,9 @@ private slots:
 private:
     void reloadData(QJsonObject& root, QString &jsonPath);
     void rememberFolder(const QString &dir);
+    void loadJson(QString path);            // open+load a hitbox doc (Load menu + Recent Files); by value: reloadData wants QString&
+    void rememberFile(const QString &path); // prepend to recent list, persist, rebuild menu
+    void rebuildRecentMenu();
     void applyGridSize();
     void commitGridSizes();
     void commitGridSize(QComboBox *box, QStringList &list, const QString &key);
@@ -86,6 +90,8 @@ private:
     QPoint currPos;
     QString imagePath;
     QString lastOpenedFolder;
+    QStringList recentFiles;   // JSON documents, most recent first, max kMaxRecent
+    QMenu *recentMenu = nullptr;
     QComboBox *gridSizeComboH;
     QComboBox *gridSizeComboV;
     QStringList customGridW;
